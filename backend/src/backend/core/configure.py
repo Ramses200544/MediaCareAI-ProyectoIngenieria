@@ -6,6 +6,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
     TOKEN_HOURS: int = 8
+
+    OPENAI_API_KEY: str
     
     model_config = SettingsConfigDict(env_file=".env", env_file_coding="utf-8")
 

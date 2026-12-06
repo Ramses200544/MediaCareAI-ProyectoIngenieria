@@ -15,3 +15,4 @@ def recibe_data_patient(patient: CreatePatient, db: Session = Depends(get_db), c
     new_patient = PatientService.verify_patient(patient = patient, db = db, medic_id = current_medic.id)
     
     return new_patient 
+

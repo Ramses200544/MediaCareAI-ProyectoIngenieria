@@ -17,9 +17,4 @@ def get_db():
     finally:
         db.close()
 
-#Comprobar que exista la DB
-print("Existe la BD:", bool(settings.DATABASE_URL))
-
-#Comprobar si utiliza PostgresSQL
-print("¿Utiliza PostgreSQL?:", settings.DATABASE_URL.startswith("postgresql"))
         
