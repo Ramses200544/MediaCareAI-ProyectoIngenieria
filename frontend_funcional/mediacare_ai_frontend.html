@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Médico - MediaCare AI</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body { background: linear-gradient(135deg, #fff3e6 0%, #ffe0bd 100%); color: #5c2d0c; min-height: 100vh; }
+    header { background: #f26419; color: #fff; padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+    .brand img { height: 38px; background: #fff; padding: 2px 4px; border-radius: 6px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-btn { background: #d9520b; color: #fff; border: 1.5px solid #ffb380; border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+    .tab-btn.active { background: #fff8f0; color: #a6440e; }
+    .btn-logout { background: #8f2d07; color: #fff; border: none; border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+    main { max-width: 860px; margin: 24px auto; padding: 0 16px; }
+    .card { position: relative; overflow: hidden; background: #fffaf5; border: 2px solid #f7b281; border-radius: 16px; padding: 24px; margin-bottom: 16px; box-shadow: 0 6px 18px rgba(160, 65, 15, 0.12); }
+    .welcome-box { text-align: center; padding: 36px 20px; }
+    .welcome-bg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 340px; max-width: 90%; opacity: 0.12; mix-blend-mode: multiply; pointer-events: none; }
+    .welcome-content { position: relative; z-index: 2; }
+    h1, h2, h3 { color: #b84409; margin-bottom: 12px; }
+    .form-group { margin-bottom: 14px; text-align: left; }
+    label { display: block; font-weight: 600; margin-bottom: 6px; color: #7a370c; }
+    input, select, textarea { width: 100%; padding: 10px 12px; border: 1.5px solid #f2a674; border-radius: 10px; background: #fff; color: #4a2308; }
+    .btn { padding: 10px 15px; border: none; border-radius: 10px; font-weight: 600; cursor: pointer; margin-right: 8px; margin-top: 6px; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: #f26419; color: #fff; }
+    .btn-secondary { background: #ff9e54; color: #4a1e04; border: 1.5px solid #e6641c; }
+    .btn-ghost { background: #fff0e0; color: #7a370c; border: 1.5px solid #f2a674; }
+    .item-card { background: #fff3e6; border: 1.5px solid #f5b384; border-radius: 12px; padding: 14px; margin-top: 12px; text-align: left; }
+    .ai-box { background: #fff8f0; border: 1.5px dashed #e6641c; border-radius: 12px; padding: 12px; margin-top: 10px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: #ffe0bd; color: #7a370c; margin-left: 8px; }
+    .alert-err { background: #fde8e8; border: 1.5px solid #e05252; color: #7f1d1d; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 0.92rem; }
+    .alert-ok { background: #eafaf1; border: 1.5px solid #2ecc71; color: #145a32; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 0.92rem; }
+    .auth-wrap { display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; background: linear-gradient(135deg, #fdfbf7 0%, #f4ebd0 100%); }
+    .auth-card { background: #fff; padding: 32px; border-radius: 18px; width: 100%; max-width: 420px; border: 1px solid #f9e7c4; box-shadow: 0 10px 25px rgba(224, 159, 62, 0.15); }
+    .link-btn { background: none; border: none; color: #d48c46; font-weight: 600; cursor: pointer; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // Ajusta esta URL al host/puerto donde corra FastAPI
+    const API_BASE = "http://127.0.0.1:8000";
+
+    const TOKEN_KEY = "mediacare_access_token";
+    const USER_KEY = "mediacare_user_meta";
+    const PATIENTS_KEY = "mediacare_patients_cache";
+
+    const getToken = () => localStorage.getItem(TOKEN_KEY);
+    const setToken = (t) => localStorage.setItem(TOKEN_KEY, t);
+    const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+
+    const toStringList = (val) => {
+      if (Array.isArray(val)) return val.map((x) => String(x).trim()).filter(Boolean);
+      if (!val) return [];
+      return String(val)
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    };
+
+    const textToDictOrNull = (val) => {
+      if (!val) return null;
+      if (typeof val === "object" && !Array.isArray(val)) return val;
+      const clean = String(val).trim();
+      return clean ? { nota: clean } : null;
+    };
+
+    const formatDict = (val) => {
+      if (!val) return null;
+      if (typeof val === "string") return val;
+      return Object.entries(val)
+        .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`)
+        .join(" · ");
+    };
+
+    async function apiFetch(endpoint, { method = "GET", body = null, auth = true, onUnauthorized = null } = {}) {
+      const headers = { "Content-Type": "application/json" };
+      if (auth) {
+        const token = getToken();
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+      }
+
+      const res = await fetch(`${API_BASE}${endpoint}`, {
+        method,
+        headers,
+        body: body !== null ? JSON.stringify(body) : null,
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        if (res.status === 401) {
+          clearToken();
+          if (onUnauthorized) onUnauthorized();
+        }
+        const detailMsg =
+          typeof data?.detail === "string"
+            ? data.detail
+            : Array.isArray(data?.detail)
+            ? data.detail.map((item) => `${item.loc?.slice(-1)[0] || "campo"}: ${item.msg}`).join(" | ")
+            : `Error ${res.status}`;
+        throw new Error(detailMsg);
+      }
+
+      return data;
+    }
+
+    function Auth({ onAuth, onSessionExpired }) {
+      const [modo, setModo] = useState("login");
+      const [fullName, setFullName] = useState("");
+      const [speciality, setSpeciality] = useState("");
+      const [email, setEmail] = useState("");
+      const [password, setPassword] = useState("");
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState("");
+      const [info, setInfo] = useState("");
+
+      const enviar = async (e) => {
+        e.preventDefault();
+        setError("");
+        setInfo("");
+        setLoading(true);
+        try {
+          if (modo === "registro") {
+            const payload = {
+              email: email.trim(),
+              password,
+            };
+            if (fullName.trim()) payload.full_name = fullName.trim();
+            if (speciality.trim()) payload.speciality = speciality.trim();
+
+            const created = await apiFetch("/medics/register", {
+              method: "POST",
+              body: payload,
+              auth: false,
+              onUnauthorized: onSessionExpired,
+            });
+
+            setInfo("Cuenta registrada exitosamente. Ahora inicia sesión.");
+            setModo("login");
+            setPassword("");
+            if (created?.full_name || created?.speciality) {
+              localStorage.setItem(
+                USER_KEY,
+                JSON.stringify({
+                  full_name: created.full_name || fullName.trim() || "Médico",
+                  speciality: created.speciality || speciality.trim() || "Medicina General",
+                  email: created.email || email.trim(),
+                })
+              );
+            }
+          } else {
+            const authRes = await apiFetch("/medics/login", {
+              method: "POST",
+              body: {
+                email: email.trim(),
+                password,
+              },
+              auth: false,
+              onUnauthorized: onSessionExpired,
+            });
+
+            if (!authRes?.access_token) {
+              throw new Error("El servidor no devolvió un access_token válido");
+            }
+
+            setToken(authRes.access_token);
+
+            const savedMeta = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+            const userObj = {
+              full_name:
+                savedMeta?.email === email.trim() && savedMeta?.full_name
+                  ? savedMeta.full_name
+                  : email.trim().split("@")[0] || "Médico",
+              speciality:
+                savedMeta?.email === email.trim() && savedMeta?.speciality
+                  ? savedMeta.speciality
+                  : "Medicina General",
+              email: email.trim(),
+            };
+            localStorage.setItem(USER_KEY, JSON.stringify(userObj));
+            onAuth(userObj);
+          }
+        } catch (err) {
+          setError(err.message || "No se pudo completar la operación");
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      return (
+        <div className="auth-wrap">
+          <div className="auth-card">
+            <h2 style={{ textAlign: "center", color: "#3d3124" }}>
+              {modo === "login" ? "¡Bienvenido a MediaCare AI!" : "Registro Médico"}
+            </h2>
+            {error && <div className="alert-err">{error}</div>}
+            {info && <div className="alert-ok">{info}</div>}
+            <form onSubmit={enviar}>
+              {modo === "registro" && (
+                <>
+                  <div className="form-group">
+                    <label>Nombre completo (opcional si el backend no lo pide)</label>
+                    <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                  </div>
+                  <div className="form-group">
+                    <label>Especialidad (opcional)</label>
+                    <input type="text" value={speciality} onChange={(e) => setSpeciality(e.target.value)} />
+                  </div>
+                </>
+              )}
+              <div className="form-group">
+                <label>Correo electrónico</label>
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              </div>
+              <div className="form-group">
+                <label>Contraseña (mín. 8 caracteres)</label>
+                <input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
+              </div>
+              <button type="submit" className="btn btn-primary" style={{ width: "100%", marginRight: 0 }} disabled={loading}>
+                {loading ? "Procesando..." : modo === "login" ? "Entrar" : "Crear cuenta"}
+              </button>
+            </form>
+            <p style={{ textAlign: "center", marginTop: "16px", fontSize: "0.9rem", color: "#8c7860" }}>
+              {modo === "login" ? "¿No tienes cuenta? " : "¿Ya tienes cuenta? "}
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setError("");
+                  setInfo("");
+                  setModo(modo === "login" ? "registro" : "login");
+                }}
+              >
+                {modo === "login" ? "Regístrate aquí" : "Inicia sesión"}
+              </button>
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    function App() {
+      const [usuario, setUsuario] = useState(() => {
+        if (!getToken()) return null;
+        return JSON.parse(localStorage.getItem(USER_KEY) || "null");
+      });
+      const [tab, setTab] = useState("inicio");
+
+      const [pacientes, setPacientes] = useState(() => {
+        try {
+          return JSON.parse(localStorage.getItem(PATIENTS_KEY) || "[]");
+        } catch {
+          return [];
+        }
+      });
+
+      // Evaluaciones cargadas desde el backend por paciente
+      const [evaluaciones, setEvaluaciones] = useState([]);
+      const [filtroPacienteId, setFiltroPacienteId] = useState("");
+      const [analisisPorEval, setAnalisisPorEval] = useState({});
+      const [loadingHistorial, setLoadingHistorial] = useState(false);
+
+      // Estado de revisión IA por analysis_id
+      const [revisandoId, setRevisandoId] = useState(null);
+      const [reviewStatus, setReviewStatus] = useState("accepted");
+      const [reviewFeedback, setReviewFeedback] = useState("");
+      const [reviewSummaryText, setReviewSummaryText] = useState("");
+
+      // Mensajes globales de retroalimentación
+      const [bannerError, setBannerError] = useState("");
+      const [bannerOk, setBannerOk] = useState("");
+      const [busy, setBusy] = useState(false);
+
+      // Formulario Paciente (CreatePatient: full_name, date_birthday, sex ["Hombre"|"Mujer"], antecedents, allergys)
+      const [pNombre, setPNombre] = useState("");
+      const [pNacimiento, setPNacimiento] = useState("");
+      const [pSexo, setPSexo] = useState("Hombre");
+      const [pAlergias, setPAlergias] = useState("");
+      const [pAntecedentes, setPAntecedentes] = useState("");
+
+      // Formulario Evaluación Clínica (ClinicalEvaluationCreate)
+      const [cPacienteId, setCPacienteId] = useState("");
+      const [cMotivo, setCMotivo] = useState("");
+      const [cSintomas, setCSintomas] = useState("");
+      const [cInicio, setCInicio] = useState("");
+      const [cEvolucion, setCEvolucion] = useState("");
+      const [cSignosVitales, setCSignosVitales] = useState("");
+      const [cAntecedentesEval, setCAntecedentesEval] = useState("");
+      const [cAlergiasEval, setCAlergiasEval] = useState("");
+      const [cMedicamentos, setCMedicamentos] = useState("");
+      const [cNotas, setCNotas] = useState("");
+      const [cFechaEval, setCFechaEval] = useState(() => new Date().toISOString().slice(0, 16));
+      const [generarIaAlGuardar, setGenerarIaAlGuardar] = useState(true);
+
+      const handleSessionExpired = () => {
+        clearToken();
+        setUsuario(null);
+        setBannerError("Tu sesión expiró o no es válida. Inicia sesión de nuevo.");
+      };
+
+      const callApi = (endpoint, opts = {}) =>
+        apiFetch(endpoint, { ...opts, onUnauthorized: handleSessionExpired });
+
+      useEffect(() => {
+        localStorage.setItem(PATIENTS_KEY, JSON.stringify(pacientes));
+        if (!cPacienteId && pacientes.length > 0) {
+          setCPacienteId(String(pacientes[0].id));
+        }
+        if (!filtroPacienteId && pacientes.length > 0) {
+          setFiltroPacienteId(String(pacientes[0].id));
+        }
+      }, [pacientes]);
+
+      const cargarEvaluacionesYAalisis = async (patientId) => {
+        if (!patientId) {
+          setEvaluaciones([]);
+          return;
+        }
+        setLoadingHistorial(true);
+        setBannerError("");
+        try {
+          const evals = await callApi(`/clinical/patients/${Number(patientId)}/evaluations`);
+          const lista = Array.isArray(evals) ? evals : [];
+          setEvaluaciones(lista);
+
+          const mapaAnalisis = {};
+          await Promise.all(
+            lista.map(async (ev) => {
+              try {
+                const aiList = await callApi(`/clinical-ai/evaluations/${ev.id}/analysis`);
+                mapaAnalisis[ev.id] = Array.isArray(aiList) ? aiList : [];
+              } catch {
+                mapaAnalisis[ev.id] = [];
+              }
+            })
+          );
+          setAnalisisPorEval(mapaAnalisis);
+        } catch (err) {
+          setBannerError(err.message || "Error al consultar evaluaciones");
+        } finally {
+          setLoadingHistorial(false);
+        }
+      };
+
+      useEffect(() => {
+        if (usuario && tab === "recientes" && filtroPacienteId) {
+          cargarEvaluacionesYAalisis(filtroPacienteId);
+        }
+      }, [tab, filtroPacienteId, usuario]);
+
+      if (!usuario) {
+        return (
+          <Auth
+            onAuth={(u) => {
+              setBannerError("");
+              setBannerOk("");
+              setUsuario(u);
+              setTab("inicio");
+            }}
+            onSessionExpired={handleSessionExpired}
+          />
+        );
+      }
+
+      const cerrarSesion = () => {
+        clearToken();
+        setUsuario(null);
+      };
+
+      const guardarPaciente = async (e) => {
+        e.preventDefault();
+        setBannerError("");
+        setBannerOk("");
+        if (!pNombre.trim() || !pNacimiento || !pSexo) return;
+
+        setBusy(true);
+        try {
+          const payload = {
+            full_name: pNombre.trim(),
+            date_birthday: pNacimiento,
+            sex: pSexo, // "Hombre" | "Mujer"
+            allergys: pAlergias.trim() || null,
+            antecedents: pAntecedentes.trim() || null,
+          };
+
+          const created = await callApi("/patients/register", {
+            method: "POST",
+            body: payload,
+          });
+
+          setPacientes((prev) => {
+            const exists = prev.some((p) => p.id === created.id);
+            return exists ? prev : [created, ...prev];
+          });
+          setCPacienteId(String(created.id));
+          setFiltroPacienteId(String(created.id));
+
+          setPNombre("");
+          setPNacimiento("");
+          setPSexo("Hombre");
+          setPAlergias("");
+          setPAntecedentes("");
+          setBannerOk(`Paciente "${created.full_name}" registrado en el backend (ID: ${created.id}).`);
+        } catch (err) {
+          setBannerError(err.message || "Error al registrar paciente");
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const guardarConsulta = async (e) => {
+        e.preventDefault();
+        setBannerError("");
+        setBannerOk("");
+
+        const pid = Number(cPacienteId);
+        if (!pid) {
+          setBannerError("Selecciona un paciente registrado antes de guardar la evaluación.");
+          return;
+        }
+        const sintomasArr = toStringList(cSintomas);
+        if (sintomasArr.length === 0) {
+          setBannerError("Ingresa al menos un síntoma.");
+          return;
+        }
+
+        setBusy(true);
+        try {
+          const payload = {
+            patient_id: pid,
+            consultation_reason: cMotivo.trim() || "Consulta clínica general",
+            symptoms: sintomasArr,
+            symptom_onset: cInicio.trim() || "No especificado",
+            symptom_evolution: cEvolucion.trim() || "Sin cambios reportados",
+            vital_signs: textToDictOrNull(cSignosVitales),
+            relevant_antecedents: textToDictOrNull(cAntecedentesEval),
+            allergies: textToDictOrNull(cAlergiasEval),
+            current_medications: textToDictOrNull(cMedicamentos),
+            clinical_notes: cNotas.trim() || null,
+            evaluation_date: cFechaEval ? new Date(cFechaEval).toISOString() : new Date().toISOString(),
+          };
+
+          const createdEval = await callApi("/clinical/evaluations", {
+            method: "POST",
+            body: payload,
+          });
+
+          let iaMsg = "";
+          if (generarIaAlGuardar && createdEval?.id) {
+            try {
+              await callApi(`/clinical-ai/evaluations/${createdEval.id}/analysis`, {
+                method: "POST",
+              });
+              iaMsg = " y se generó el análisis clínico preliminar con IA.";
+            } catch (iaErr) {
+              iaMsg = ` (Evaluación guardada, pero el análisis IA indicó: ${iaErr.message}).`;
+            }
+          }
+
+          setCMotivo("");
+          setCSintomas("");
+          setCInicio("");
+          setCEvolucion("");
+          setCSignosVitales("");
+          setCAntecedentesEval("");
+          setCAlergiasEval("");
+          setCMedicamentos("");
+          setCNotas("");
+
+          setFiltroPacienteId(String(pid));
+          setTab("recientes");
+          setBannerOk(`Evaluación #${createdEval.id} guardada${iaMsg}`);
+          await cargarEvaluacionesYAalisis(pid);
+        } catch (err) {
+          setBannerError(err.message || "Error al guardar la evaluación clínica");
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const generarAnalisisManual = async (evaluationId) => {
+        setBannerError("");
+        setBannerOk("");
+        setBusy(true);
+        try {
+          await callApi(`/clinical-ai/evaluations/${evaluationId}/analysis`, {
+            method: "POST",
+          });
+          setBannerOk(`Análisis IA generado para la evaluación #${evaluationId}.`);
+          await cargarEvaluacionesYAalisis(filtroPacienteId);
+        } catch (err) {
+          setBannerError(err.message || "No se pudo generar el análisis IA");
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const abrirRevision = (analysis) => {
+        setRevisandoId(analysis.id);
+        setReviewStatus("accepted");
+        setReviewFeedback(analysis.physician_feedback || "");
+        setReviewSummaryText(
+          analysis.final_analysis?.clinical_summary || analysis.ai_summary?.clinical_summary || ""
+        );
+      };
+
+      const enviarRevision = async (e, analysis) => {
+        e.preventDefault();
+        setBannerError("");
+        setBannerOk("");
+        setBusy(true);
+        try {
+          const baseSummary = analysis.final_analysis || analysis.ai_summary || {
+            clinical_summary: reviewSummaryText.trim(),
+            possible_hypotheses: [],
+            risk_flags: [],
+            missing_information: [],
+            professional_considerations: [],
+          };
+
+          const finalAnalysisPayload =
+            reviewStatus === "rejected"
+              ? null
+              : {
+                  ...baseSummary,
+                  clinical_summary:
+                    reviewStatus === "modified"
+                      ? reviewSummaryText.trim() || baseSummary.clinical_summary
+                      : baseSummary.clinical_summary,
+                };
+
+          await callApi(`/clinical-ai/analyses/${analysis.id}/review`, {
+            method: "PATCH",
+            body: {
+              status: reviewStatus,
+              final_analysis: finalAnalysisPayload,
+              physician_feedback: reviewFeedback.trim() || null,
+            },
+          });
+
+          setRevisandoId(null);
+          setBannerOk(`Revisión guardada para el análisis #${analysis.id}.`);
+          await cargarEvaluacionesYAalisis(filtroPacienteId);
+        } catch (err) {
+          setBannerError(err.message || "Error al enviar la revisión del análisis IA");
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const nombrePacientePorId = (id) => {
+        const found = pacientes.find((p) => Number(p.id) === Number(id));
+        return found ? found.full_name : `Paciente #${id}`;
+      };
+
+      return (
+        <>
+          <header>
+            <div className="brand">
+              <img src="./mediacare-logo.png" alt="Logo" onError={(e) => { e.target.style.display = "none"; }} />
+              <span>MediaCare AI</span>
+            </div>
+            <div className="tabs">
+              <button type="button" className={`tab-btn ${tab === "inicio" ? "active" : ""}`} onClick={() => setTab("inicio")}>Inicio</button>
+              <button type="button" className={`tab-btn ${tab === "pacientes" ? "active" : ""}`} onClick={() => setTab("pacientes")}>Pacientes</button>
+              <button type="button" className={`tab-btn ${tab === "generar" ? "active" : ""}`} onClick={() => setTab("generar")}>Generar</button>
+              <button type="button" className={`tab-btn ${tab === "recientes" ? "active" : ""}`} onClick={() => setTab("recientes")}>Recientes</button>
+              <button type="button" className="btn-logout" onClick={cerrarSesion}>Salir</button>
+            </div>
+          </header>
+
+          <main>
+            {bannerError && <div className="alert-err">{bannerError}</div>}
+            {bannerOk && <div className="alert-ok">{bannerOk}</div>}
+
+            {tab === "inicio" && (
+              <section className="card welcome-box">
+                <img src="./msn-guys.png" alt="Fondo" className="welcome-bg" onError={(e) => { e.target.style.display = "none"; }} />
+                <div className="welcome-content">
+                  <h1>¡Hola de vuelta!</h1>
+                  <p style={{ marginBottom: "16px", fontWeight: 600 }}>
+                    {usuario.full_name} · {usuario.speciality}
+                  </p>
+                  <button type="button" className="btn btn-primary" onClick={() => setTab("pacientes")}>Ir a Pacientes</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setTab("generar")}>Nueva evaluación</button>
+                </div>
+              </section>
+            )}
+
+            {tab === "pacientes" && (
+              <>
+                <section className="card">
+                  <h2>Registrar Paciente</h2>
+                  <form onSubmit={guardarPaciente}>
+                    <div className="form-group">
+                      <label>Nombre completo</label>
+                      <input type="text" minLength={2} maxLength={80} value={pNombre} onChange={(e) => setPNombre(e.target.value)} required />
+                    </div>
+                    <div className="grid-2">
+                      <div className="form-group">
+                        <label>Fecha de nacimiento</label>
+                        <input type="date" value={pNacimiento} onChange={(e) => setPNacimiento(e.target.value)} required />
+                      </div>
+                      <div className="form-group">
+                        <label>Sexo</label>
+                        <select value={pSexo} onChange={(e) => setPSexo(e.target.value)} required>
+                          <option value="Hombre">Hombre</option>
+                          <option value="Mujer">Mujer</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="form-group">
+                      <label>Alergias</label>
+                      <input type="text" value={pAlergias} onChange={(e) => setPAlergias(e.target.value)} placeholder="Ej. Penicilina o Ninguna" />
+                    </div>
+                    <div className="form-group">
+                      <label>Antecedentes</label>
+                      <textarea value={pAntecedentes} onChange={(e) => setPAntecedentes(e.target.value)} placeholder="Antecedentes médicos relevantes..." />
+                    </div>
+                    <button type="submit" className="btn btn-primary" disabled={busy}>
+                      {busy ? "Guardando..." : "Guardar paciente"}
+                    </button>
+                  </form>
+                </section>
+
+                <section className="card">
+                  <h2>Pacientes Registrados en Sesión</h2>
+                  {pacientes.length === 0 ? (
+                    <p>Sin pacientes registrados aún en esta sesión.</p>
+                  ) : (
+                    pacientes.map((p) => (
+                      <div className="item-card" key={p.id}>
+                        <strong>#{p.id} · {p.full_name}</strong> ({p.sex} · {p.date_birthday || "N/D"})
+                        <p>Alergias: {p.allergys || "Ninguna"}</p>
+                        <p>Antecedentes: {p.antecedents || "Sin antecedentes"}</p>
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          onClick={() => {
+                            setCPacienteId(String(p.id));
+                            setTab("generar");
+                          }}
+                        >
+                          Evaluar paciente
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </section>
+              </>
+            )}
+
+            {tab === "generar" && (
+              <section className="card">
+                <h2>Evaluación Clínica</h2>
+                <form onSubmit={guardarConsulta}>
+                  <div className="form-group">
+                    <label>Paciente registrado</label>
+                    <select value={cPacienteId} onChange={(e) => setCPacienteId(e.target.value)} required>
+                      <option value="">Selecciona un paciente...</option>
+                      {pacientes.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          #{p.id} — {p.full_name}
+                        </option>
+                      ))}
+                    </select>
+                    {pacientes.length === 0 && (
+                      <small style={{ color: "#a6440e" }}>
+                        Primero registra un paciente en la pestaña <strong>Pacientes</strong> para obtener su ID.
+                      </small>
+                    )}
+                  </div>
+
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label>Motivo de consulta</label>
+                      <input type="text" value={cMotivo} onChange={(e) => setCMotivo(e.target.value)} required />
+                    </div>
+                    <div className="form-group">
+                      <label>Fecha de evaluación</label>
+                      <input type="datetime-local" value={cFechaEval} onChange={(e) => setCFechaEval(e.target.value)} required />
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Síntomas (separados por coma)</label>
+                    <textarea value={cSintomas} onChange={(e) => setCSintomas(e.target.value)} placeholder="Ej. fiebre, cefalea, tos seca" required />
+                  </div>
+
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label>Inicio de síntomas</label>
+                      <input type="text" value={cInicio} onChange={(e) => setCInicio(e.target.value)} placeholder="Ej. Hace 2 días" required />
+                    </div>
+                    <div className="form-group">
+                      <label>Evolución de síntomas</label>
+                      <input type="text" value={cEvolucion} onChange={(e) => setCEvolucion(e.target.value)} placeholder="Ej. Progresiva" required />
+                    </div>
+                  </div>
+
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label>Signos vitales (opcional)</label>
+                      <input type="text" value={cSignosVitales} onChange={(e) => setCSignosVitales(e.target.value)} placeholder="Ej. TA 120/80, Temp 38.2°C" />
+                    </div>
+                    <div className="form-group">
+                      <label>Medicamentos actuales (opcional)</label>
+                      <input type="text" value={cMedicamentos} onChange={(e) => setCMedicamentos(e.target.value)} placeholder="Ej. Paracetamol 500mg" />
+                    </div>
+                  </div>
+
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label>Alergias en evaluación (opcional)</label>
+                      <input type="text" value={cAlergiasEval} onChange={(e) => setCAlergiasEval(e.target.value)} />
+                    </div>
+                    <div className="form-group">
+                      <label>Antecedentes relevantes (opcional)</label>
+                      <input type="text" value={cAntecedentesEval} onChange={(e) => setCAntecedentesEval(e.target.value)} />
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Notas clínicas / Receta (opcional)</label>
+                    <textarea value={cNotas} onChange={(e) => setCNotas(e.target.value)} />
+                  </div>
+
+                  <div className="form-group">
+                    <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        style={{ width: "auto" }}
+                        checked={generarIaAlGuardar}
+                        onChange={(e) => setGenerarIaAlGuardar(e.target.checked)}
+                      />
+                      Generar análisis clínico con IA automáticamente al guardar
+                    </label>
+                  </div>
+
+                  <button type="submit" className="btn btn-primary" disabled={busy}>
+                    {busy ? "Guardando..." : "Guardar evaluación"}
+                  </button>
+                </form>
+              </section>
+            )}
+
+            {tab === "recientes" && (
+              <section className="card">
+                <h2>Evaluaciones y Análisis IA</h2>
+                <div className="form-group">
+                  <label>Consultar historial del paciente</label>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <select
+                      style={{ flex: 1, minWidth: "220px" }}
+                      value={filtroPacienteId}
+                      onChange={(e) => setFiltroPacienteId(e.target.value)}
+                    >
+                      <option value="">Selecciona un paciente...</option>
+                      {pacientes.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          #{p.id} — {p.full_name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ marginTop: 0 }}
+                      onClick={() => cargarEvaluacionesYAalisis(filtroPacienteId)}
+                      disabled={!filtroPacienteId || loadingHistorial}
+                    >
+                      {loadingHistorial ? "Cargando..." : "Actualizar"}
+                    </button>
+                  </div>
+                </div>
+
+                {!filtroPacienteId ? (
+                  <p>Selecciona un paciente para ver sus evaluaciones guardadas en el backend.</p>
+                ) : loadingHistorial ? (
+                  <p>Cargando evaluaciones y análisis...</p>
+                ) : evaluaciones.length === 0 ? (
+                  <p>Sin evaluaciones registradas para este paciente.</p>
+                ) : (
+                  evaluaciones.map((ev) => {
+                    const aiList = analisisPorEval[ev.id] || [];
+                    return (
+                      <div className="item-card" key={ev.id}>
+                        <strong>
+                          Evaluación #{ev.id} · {nombrePacientePorId(ev.patient_id)}
+                        </strong>
+                        <p>Motivo: {ev.consultation_reason}</p>
+                        <p>Síntomas: {Array.isArray(ev.symptoms) ? ev.symptoms.join(", ") : ev.symptoms}</p>
+                        <p>Inicio / Evolución: {ev.symptom_onset} · {ev.symptom_evolution}</p>
+                        {formatDict(ev.vital_signs) && <p>Signos vitales: {formatDict(ev.vital_signs)}</p>}
+                        {ev.clinical_notes && <p>Notas: {ev.clinical_notes}</p>}
+
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => generarAnalisisManual(ev.id)}
+                          disabled={busy}
+                        >
+                          Generar análisis IA
+                        </button>
+
+                        {aiList.length > 0 && (
+                          <div style={{ marginTop: "10px" }}>
+                            <h3>Análisis IA ({aiList.length})</h3>
+                            {aiList.map((an) => {
+                              const activeSummary = an.final_analysis || an.ai_summary;
+                              return (
+                                <div className="ai-box" key={an.id}>
+                                  <div>
+                                    <strong>Análisis #{an.id}</strong>
+                                    <span className="badge">{an.status}</span>
+                                    <span style={{ fontSize: "0.82rem", marginLeft: "8px" }}>({an.model_name})</span>
+                                  </div>
+                                  {activeSummary?.clinical_summary && (
+                                    <p style={{ marginTop: "6px" }}>
+                                      <strong>Resumen:</strong> {activeSummary.clinical_summary}
+                                    </p>
+                                  )}
+                                  {Array.isArray(activeSummary?.possible_hypotheses) && activeSummary.possible_hypotheses.length > 0 && (
+                                    <p><strong>Hipótesis:</strong> {activeSummary.possible_hypotheses.join(" · ")}</p>
+                                  )}
+                                  {Array.isArray(activeSummary?.risk_flags) && activeSummary.risk_flags.length > 0 && (
+                                    <p><strong>Alertas de riesgo:</strong> {activeSummary.risk_flags.join(" · ")}</p>
+                                  )}
+                                  {an.physician_feedback && (
+                                    <p><strong>Feedback médico:</strong> {an.physician_feedback}</p>
+                                  )}
+
+                                  {an.status === "pending" && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary"
+                                      onClick={() => abrirRevision(an)}
+                                    >
+                                      Revisar análisis
+                                    </button>
+                                  )}
+
+                                  {revisandoId === an.id && (
+                                    <form onSubmit={(e) => enviarRevision(e, an)} style={{ marginTop: "10px" }}>
+                                      <div className="form-group">
+                                        <label>Decisión de revisión</label>
+                                        <select value={reviewStatus} onChange={(e) => setReviewStatus(e.target.value)}>
+                                          <option value="accepted">accepted (Aceptar sugerencia IA)</option>
+                                          <option value="modified">modified (Modificar resumen clínico)</option>
+                                          <option value="rejected">rejected (Rechazar análisis)</option>
+                                        </select>
+                                      </div>
+                                      {reviewStatus === "modified" && (
+                                        <div className="form-group">
+                                          <label>Resumen clínico modificado</label>
+                                          <textarea
+                                            value={reviewSummaryText}
+                                            onChange={(e) => setReviewSummaryText(e.target.value)}
+                                            required
+                                          />
+                                        </div>
+                                      )}
+                                      <div className="form-group">
+                                        <label>Comentario / retroalimentación médica (opcional)</label>
+                                        <input
+                                          type="text"
+                                          value={reviewFeedback}
+                                          onChange={(e) => setReviewFeedback(e.target.value)}
+                                        />
+                                      </div>
+                                      <button type="submit" className="btn btn-primary" disabled={busy}>
+                                        Enviar revisión
+                                      </button>
+                                      <button type="button" className="btn btn-ghost" onClick={() => setRevisandoId(null)}>
+                                        Cancelar
+                                      </button>
+                                    </form>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </section>
+            )}
+          </main>
+        </>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>

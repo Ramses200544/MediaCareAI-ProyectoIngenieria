@@ -29,6 +29,8 @@ def get_clinical_ai_analyses(clinical_evaluation_id: int, db: Session = Depends(
 
 def review_clinical_ai_analysis(analysis_id: int, review: ClinicalAIReview, db: Session = Depends(get_db), medic: MedicModel = Depends(get_current_medic)):
 
-    analysis = ClinicalAiService.review_analysis(db=db, analysis_id=analysis_id, medic_id=medic.id, review=review)
+    analysis = ClinicalAiService.review_analysis(db=db, analysis_id=analysis_id, medic_id=medic.id, review=review) 
 
     return analysis
+
+    

@@ -66,7 +66,7 @@ class ClinicalAiService:
     @staticmethod
     def review_analysis(db: Session, analysis_id: int, medic_id: int, review: ClinicalAIReview) -> ClinicalAiModel:
 
-        analysis = ClinicalAiRepository.get_analysis_by_id(db, analysis_id=analysis_id)
+        analysis = ClinicalAiRepository.get_analysis_by_id(db, analysis_id=analysis_id) 
         if analysis is None or analysis.medic_id != medic_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Análisis clínico no encontrado")
         

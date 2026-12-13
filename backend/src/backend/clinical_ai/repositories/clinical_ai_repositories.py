@@ -4,6 +4,7 @@ from backend.clinical_ai.schemas.clinical_ai_schemas import ClinicalAISummary, C
 from copy import deepcopy
 from datetime import datetime, timezone
 from sqlalchemy.exc import SQLAlchemyError
+import copy
 
 class ClinicalAiRepository:
 
@@ -38,7 +39,7 @@ class ClinicalAiRepository:
 
     @staticmethod
     def get_analysis_by_id(db: Session, analysis_id: int) -> ClinicalAiModel | None:
-        return db.query(ClinicalAiModel).filter(ClinicalAiModel.id == clinical_evaluation_id).first
+        return db.query(ClinicalAiModel).filter(ClinicalAiModel.id == analysis_id).first()
     
     @staticmethod
     def update_analysis(db: Session, analysis: ClinicalAiModel, review: ClinicalAIReview) -> ClinicalAiModel:
